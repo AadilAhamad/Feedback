@@ -1,0 +1,172 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared validation primitives
+    function isValidId(id) {
+      return id is string &&
+        id.size() > 0 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidTrackingId(id) {
+      return id is string &&
+        id.size() >= 4 &&
+        id.size() <= 32 &&
+        id.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Bootstrapped admin check requiring verified email
+    function isAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'shaikaadilahamad@gmail.com';
+    }
+
+    // Validation blueprint synced verbatim with firebase-blueprint.json
+    function isValidFeedbackMessage(data) {
+      return data.keys().hasAll([
+          'trackingId',
+          'message',
+          'feedbackType',
+          'language',
+          'category',
+          'sentiment',
+          'priority',
+          'priorityReason',
+          'englishSummary',
+          'status',
+          'adminNote',
+          'upvotes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'trackingId',
+          'message',
+          'feedbackType',
+          'language',
+          'category',
+          'sentiment',
+          'priority',
+          'priorityReason',
+          'englishSummary',
+          'status',
+          'resolutionOutcome',
+          'adminNote',
+          'upvotes',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidTrackingId(data.trackingId) &&
+        data.message is string &&
+        data.message.size() >= 1 &&
+        data.message.size() <= 1000 &&
+        data.message.trim().size() >= 1 &&
+        data.feedbackType is string &&
+        data.feedbackType in [
+          'general',
+          'idea',
+          'praise',
+          'issue',
+          'question',
+          'complaint',
+          'feature',
+          'usability',
+          'content',
+          'performance',
+          'privacy',
+          'other'
+        ] &&
+        data.language is string &&
+        data.language.size() >= 1 &&
+        data.language.size() <= 40 &&
+        data.category is string &&
+        data.category in [
+          'academics',
+          'infrastructure',
+          'faculty',
+          'canteen',
+          'transport',
+          'other'
+        ] &&
+        data.sentiment is string &&
+        data.sentiment in ['positive', 'negative', 'neutral'] &&
+        data.priority is string &&
+        data.priority in ['normal', 'high', 'emergency'] &&
+        data.priorityReason is string &&
+        data.priorityReason.size() <= 200 &&
+        data.englishSummary is string &&
+        data.englishSummary.size() <= 500 &&
+        data.status is string &&
+        data.status in ['received', 'under_review', 'in_progress', 'resolved'] &&
+        (!('resolutionOutcome' in data) || (data.resolutionOutcome is string && data.resolutionOutcome in ['pending', 'solved', 'not_solved'])) &&
+        data.adminNote is string &&
+        data.adminNote.size() <= 500 &&
+        data.upvotes is int &&
+        data.upvotes >= 0 &&
+        data.upvotes <= 100000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Anonymous feedback collection: zero submitter PII, strict create schema,
+    // atomic +1 community upvotes, and verified-admin triage updates.
+    match /feedback/{feedbackId} {
+      allow get: if isSignedIn() && isValidId(feedbackId);
+      allow list: if isSignedIn() && request.query.limit != null && request.query.limit <= 100;
+
+      allow create: if isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        isValidTrackingId(feedbackId) &&
+        isValidFeedbackMessage(incoming()) &&
+        incoming().trackingId == feedbackId &&
+        incoming().status == 'received' &&
+        (!('resolutionOutcome' in incoming()) || incoming().resolutionOutcome == 'pending') &&
+        incoming().adminNote == '' &&
+        incoming().upvotes == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        isValidId(feedbackId) &&
+        isValidFeedbackMessage(incoming()) && (
+          // Action: Community upvote (+1 only)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['upvotes']) &&
+            incoming().upvotes == existing().upvotes + 1
+          ) ||
+          // Action: Authorized admin triage & status workflow update
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'resolutionOutcome', 'priority', 'adminNote', 'updatedAt']) &&
+            incoming().trackingId == existing().trackingId &&
+            incoming().message == existing().message &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().updatedAt == request.time
+          )
+        );
+
+      allow delete: if isValidId(feedbackId) && isAdmin();
+    }
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "FeedbackMessage": {
+      "title": "FeedbackMessage",
+      "description": "An anonymous feedback submission enriched with AI sentiment, category, priority, multi-language summary, tracking ID, workflow status, upvotes, and optional admin response.",
+      "type": "object",
+      "properties": {
+        "trackingId": {
+          "type": "string",
+          "description": "Unique anonymous tracking identifier matching the Firestore document ID.",
+          "minLength": 4,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "message": {
+          "type": "string",
+          "description": "Non-empty original feedback text in any language.",
+          "minLength": 1,
+          "maxLength": 1000,
+          "pattern": "^[\\s\\S]*\\S[\\s\\S]*$"
+        },
+        "feedbackType": {
+          "type": "string",
+          "description": "Feedback type selected by the submitter.",
+          "enum": [
+            "general",
+            "idea",
+            "praise",
+            "issue",
+            "question",
+            "complaint",
+            "feature",
+            "usability",
+            "content",
+            "performance",
+            "privacy",
+            "other"
+          ]
+        },
+        "language": {
+          "type": "string",
+          "description": "Detected or selected language label for the feedback message.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "category": {
+          "type": "string",
+          "description": "AI-assigned smart category.",
+          "enum": ["academics", "infrastructure", "faculty", "canteen", "transport", "other"]
+        },
+        "sentiment": {
+          "type": "string",
+          "description": "AI-detected sentiment polarity.",
+          "enum": ["positive", "negative", "neutral"]
+        },
+        "priority": {
+          "type": "string",
+          "description": "AI-flagged or admin-adjusted priority level.",
+          "enum": ["normal", "high", "emergency"]
+        },
+        "priorityReason": {
+          "type": "string",
+          "description": "Short plain-English explanation when priority is high or emergency.",
+          "maxLength": 200
+        },
+        "englishSummary": {
+          "type": "string",
+          "description": "English translation or summary when feedback is submitted in another language.",
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "description": "Lifecycle status updated by authorized admins.",
+          "enum": ["received", "under_review", "in_progress", "resolved"]
+        },
+        "resolutionOutcome": {
+          "type": "string",
+          "description": "Explicit solved or not_solved verdict set by an authorized admin and visible to all users.",
+          "enum": ["pending", "solved", "not_solved"]
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Public resolution or progress note written by an authorized reviewer.",
+          "maxLength": 500
+        },
+        "upvotes": {
+          "type": "integer",
+          "description": "Community upvote count to consolidate recurring issues."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned timestamp when the feedback was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server-assigned timestamp of the latest status or priority update."
+        }
+      },
+      "required": [
+        "trackingId",
+        "message",
+        "feedbackType",
+        "language",
+        "category",
+        "sentiment",
+        "priority",
+        "priorityReason",
+        "englishSummary",
+        "status",
+        "adminNote",
+        "upvotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/feedback/{feedbackId}": {
+      "schema": {
+        "$ref": "#/entities/FeedbackMessage"
+      },
+      "description": "Public anonymous feedback board collection keyed by trackingId. Contains zero submitter PII; updates are strictly split between atomic +1 community upvotes and verified-admin status/priority triage."
+    }
+  }
+}

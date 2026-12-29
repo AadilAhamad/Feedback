@@ -1,0 +1,6 @@
+{
+  "name": "OpenNote",
+  "description": "A clean, real-time anonymous feedback board with message validation, topic filtering, and zero-identity submissions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
